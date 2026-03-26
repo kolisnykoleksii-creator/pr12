@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Калькулятор собівартості ремонту вузла</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    /* Приховування скролбару для вкладок на мобільному */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo } = React;
+
+    // Вбудовані іконки замість lucide-react для автономності
+    const IconPlus = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>;
+    const IconTrash2 = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>;
+    const IconPackage = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"></line><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>;
+    const IconFileText = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>;
+    const IconCalculator = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="16" y1="14" x2="16.01" y2="14"></line><line x1="12" y1="14" x2="12.01" y2="14"></line><line x1="8" y1="14" x2="8.01" y2="14"></line><line x1="16" y1="10" x2="16.01" y2="10"></line><line x1="12" y1="10" x2="12.01" y2="10"></line><line x1="8" y1="10" x2="8.01" y2="10"></line><line x1="16" y1="18" x2="16.01" y2="18"></line><line x1="12" y1="18" x2="12.01" y2="18"></line><line x1="8" y1="18" x2="8.01" y2="18"></line></svg>;
+    const IconInfo = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>;
+
+    const formatQuantity = (val, unit) => {
+      if (unit === 'л' || unit === 'кг') {
+        const whole = Math.floor(val);
+        const fraction = Math.round((val - whole) * 1000);
+        const subUnit = unit === 'л' ? 'мл' : 'г';
+        if (whole > 0 && fraction > 0) return `${whole} ${unit} ${fraction} ${subUnit}`;
+        if (whole > 0) return `${whole} ${unit}`;
+        return `${fraction} ${subUnit}`;
+      }
+      return `${val} ${unit}`;
+    };
+
+    const formatTime = (decimalHours) => {
+      const hours = Math.floor(decimalHours);
+      const minutes = Math.round((decimalHours - hours) * 60);
+      if (hours > 0 && minutes > 0) return `${hours} год ${minutes} хв`;
+      if (hours > 0) return `${hours} год`;
+      return `${minutes} хв`;
+    };
+
+    const PARTS_LIST = [
+      { name: "Форсунка тепловоза ЧМЕ3", type: "fuel", basePrice: 450, mat: "Розпилювач", matQty: 1, unit: "шт" },
+      { name: "Паливний насос високого тиску (ПНВТ)", type: "fuel", basePrice: 1200, mat: "Плунжерна пара", matQty: 1, unit: "шт" },
+      { name: "Кришка циліндра дизеля Д49", type: "mechanical_heavy", basePrice: 2500, mat: "Клапан впускний", matQty: 2, unit: "шт" },
+      { name: "Кран машиніста ум. № 394", type: "pneumatic", basePrice: 300, mat: "Манжета гумова", matQty: 4, unit: "шт" },
+      { name: "Кран допоміжного гальма ум. № 254", type: "pneumatic", basePrice: 150, mat: "Кільце ущільнювальне", matQty: 3, unit: "шт" },
+      { name: "Електропневматичний клапан (ЄПК-150)", type: "pneumatic", basePrice: 800, mat: "Діафрагма", matQty: 1, unit: "шт" },
+      { name: "Повітророзподільник ум. № 483", type: "pneumatic", basePrice: 950, mat: "Магістральна частина", matQty: 1, unit: "шт" },
+      { name: "Шатунно-поршнева група 10Д100", type: "mechanical_heavy", basePrice: 4500, mat: "Кільце компресійне", matQty: 4, unit: "шт" },
+      { name: "Турбокомпресор ТК-34", type: "mechanical_heavy", basePrice: 8000, mat: "Підшипник ковзання", matQty: 2, unit: "шт" },
+      { name: "Водяний насос дизеля", type: "mechanical_light", basePrice: 1200, mat: "Сальник водяний", matQty: 1, unit: "шт" },
+      { name: "Масляний насос дизеля", type: "mechanical_light", basePrice: 1500, mat: "Шестерня ведуча", matQty: 1, unit: "шт" },
+      { name: "Регулятор частоти обертання (РЧО)", type: "mechanical_light", basePrice: 3200, mat: "Пружина всережимна", matQty: 1, unit: "шт" },
+      { name: "Колісна пара локомотива", type: "axle_box", basePrice: 14500, mat: "Бандаж чорновий", matQty: 2, unit: "шт" },
+      { name: "Буксовий вузол", type: "axle_box", basePrice: 3800, mat: "Підшипник роликовий", matQty: 2, unit: "шт" },
+      { name: "Тяговий електродвигун ЕД-118", type: "electrical_heavy", basePrice: 5000, mat: "Щітка вугільна", matQty: 4, unit: "шт" },
+      { name: "Головний генератор", type: "electrical_heavy", basePrice: 12000, mat: "Комплект ізоляції", matQty: 1, unit: "компл" },
+      { name: "Акумуляторна батарея 32ТН-450", type: "battery", basePrice: 2500, mat: "Блок акумуляторний", matQty: 2, unit: "шт" },
+      { name: "Компресор КТ-6", type: "pneumatic", basePrice: 2100, mat: "Клапанна пластина", matQty: 6, unit: "шт" },
+      { name: "Головний вимикач ВОВ-25-4М", type: "electrical_solder", basePrice: 3500, mat: "Дугогасна камера", matQty: 1, unit: "шт" },
+      { name: "Струмоприймач П-5", type: "electrical_solder", basePrice: 1800, mat: "Вугільна вставка", matQty: 3, unit: "шт" },
+      { name: "Швидкодіючий вимикач БВ-463", type: "electrical_solder", basePrice: 2200, mat: "Контакт мідний", matQty: 2, unit: "шт" },
+      { name: "Електропневматичний контактор ПК", type: "electrical_solder", basePrice: 400, mat: "Вентиль електропневматичний", matQty: 1, unit: "шт" },
+      { name: "Електромагнітний контактор МК", type: "electrical_solder", basePrice: 300, mat: "Котушка втягувальна", matQty: 1, unit: "шт" },
+      { name: "Реверсор РВ-1.1", type: "electrical_solder", basePrice: 1100, mat: "Сегмент мідний", matQty: 4, unit: "шт" },
+      { name: "Контролер машиніста КМ-84", type: "electrical_solder", basePrice: 900, mat: "Кулачковий контактор", matQty: 5, unit: "шт" },
+      { name: "Вентилятор охолодження ТЕД", type: "mechanical_light", basePrice: 1600, mat: "Ремінь клиновий", matQty: 2, unit: "шт" },
+      { name: "Редуктор мотор-колісного блока", type: "mechanical_heavy", basePrice: 4200, mat: "Шестерня ведена", matQty: 1, unit: "шт" },
+      { name: "Авторегулятор важільної передачі РВЗ", type: "pneumatic", basePrice: 750, mat: "Пружина поворотна", matQty: 1, unit: "шт" },
+      { name: "Гідроредуктор приводу вентилятора", type: "mechanical_heavy", basePrice: 3100, mat: "Підшипник вала", matQty: 2, unit: "шт" },
+      { name: "Теплообмінник водомасляний", type: "mechanical_heavy", basePrice: 2800, mat: "Трубка латунна", matQty: 10, unit: "шт" }
+    ];
+
+    const generateVariants = () => {
+      return PARTS_LIST.map((part, index) => {
+        let labor = [];
+        let extraMaterials = [];
+        let hazardVal = 0.08;
+        let hazardReason = "Механічний цех";
+
+        const t20 = 0.333; 
+        const t30 = 0.5;
+        const t45 = 0.75;  
+        const t1h = 1.0;
+        const t1h15 = 1.25; 
+        const t1h30 = 1.5;
+        const t1h45 = 1.75; 
+
+        switch (part.type) {
+          case 'fuel':
+            hazardVal = 0.12;
+            hazardReason = "Паливне відділення (випари палива)";
+            labor = [
+              { step: 1, name: 'Розбирання вузла та миття деталей', prof: 'Слюсар палив. ап.', rank: 3, time: t45, req: 'Повне очищення', tools: 'Мийна ванна', safety: 'Вентиляція' },
+              { step: 2, name: 'Дефектування прецизійних поверхонь', prof: 'Слюсар палив. ап.', rank: 5, time: t30, req: 'Відсутність рисок', tools: 'Лупа, мікроскоп', safety: 'Освітлення' },
+              { step: 3, name: 'Притирання деталей (голка-розпилювач)', prof: 'Слюсар палив. ап.', rank: 5, time: t1h45, req: 'Герметичність', tools: 'Верстат, паста', safety: 'ЗІЗ рук' },
+              { step: 4, name: 'Збирання та регулювання ходу голки', prof: 'Слюсар палив. ап.', rank: 4, time: t1h, req: 'Плавність ходу', tools: 'Індикатор', safety: 'Справний інстр.' },
+              { step: 5, name: 'Випробування на стенді (тиск, розпил)', prof: 'Слюсар-випр.', rank: 5, time: t20, req: 'Тиск за ТУ', tools: 'Стенд А-106', safety: 'Захисний екран' }
+            ];
+            extraMaterials = [
+              { id: 2, name: 'Рідина тестова', price: 85, quantity: 1.250, unit: 'л' },
+              { id: 3, name: 'Паста притиральна алмазна', price: 320, quantity: 0.050, unit: 'кг' },
+              { id: 4, name: 'Засіб миючий універсальний', price: 65, quantity: 0.500, unit: 'л' },
+              { id: 5, name: 'Кільце ущільнююче паливне', price: 12, quantity: 4, unit: 'шт' }
+            ];
+            break;
+
+          case 'battery':
+            hazardVal = 0.16;
+            hazardReason = "Акумуляторне відд. (пари кислоти)";
+            labor = [
+              { step: 1, name: 'Зливання відпрацьованого електроліту', prof: 'Акумуляторник', rank: 3, time: t45, req: 'Повне спорожнення', tools: 'Зливна уст.', safety: 'Гумові ЗІЗ' },
+              { step: 2, name: 'Промивання банок дистилятом', prof: 'Акумуляторник', rank: 3, time: t30, req: 'Нейтралізація', tools: 'Шланги, вода', safety: 'Вентиляція' },
+              { step: 3, name: 'Пайка перемичок та виводів', prof: 'Акумуляторник', rank: 5, time: t1h15, req: 'Надійний контакт', tools: 'Паяльник, свинець', safety: 'Витяжка' },
+              { step: 4, name: 'Заливання свіжого електроліту', prof: 'Акумуляторник', rank: 4, time: t45, req: 'Рівень за ТУ', tools: 'Ємності', safety: 'Хім. захист' },
+              { step: 5, name: 'Контрольно-формувальний заряд', prof: 'Акумуляторник', rank: 4, time: 4.5, req: 'Напруга елемента', tools: 'Зарядне', safety: 'Газовиділення' }
+            ];
+            extraMaterials = [
+              { id: 2, name: 'Кислота сірчана акумуляторна', price: 110, quantity: 8.400, unit: 'л' },
+              { id: 3, name: 'Вода дистильована', price: 15, quantity: 15.600, unit: 'л' },
+              { id: 4, name: 'Свинець марочний', price: 280, quantity: 1.500, unit: 'кг' },
+              { id: 5, name: 'Сода кальцинована (нейтралізатор)', price: 42, quantity: 0.800, unit: 'кг' }
+            ];
+            break;
+
+          case 'electrical_solder':
+            hazardVal = 0.08;
+            hazardReason = "Апаратний цех (пайка, свинець)";
+            labor = [
+              { step: 1, name: 'Розбирання апарата та продування', prof: 'Слюсар-електрик', rank: 3, time: t30, req: 'Очищення від пилу', tools: 'Компресор', safety: 'Респіратор' },
+              { step: 2, name: 'Зачищення та лудіння контактів', prof: 'Слюсар-електрик', rank: 3, time: t45, req: 'Рівномірний шар', tools: 'Паяльник, олово', safety: 'Витяжка' },
+              { step: 3, name: 'Пайка гнучких з\'єднань (шунтів)', prof: 'Слюсар-електрик', rank: 4, time: t1h, req: 'Міцність пайки', tools: 'Паяльна станція', safety: 'Окуляри' },
+              { step: 4, name: 'Збирання та регулювання натискання', prof: 'Слюсар-електрик', rank: 5, time: t45, req: 'За ТУ', tools: 'Динамометр', safety: 'Інструмент' },
+              { step: 5, name: 'Випробування на чіткість спрацювання', prof: 'Електромеханік', rank: 5, time: t20, req: 'Відсутність заїдань', tools: 'Джерело живл.', safety: 'Електробезпека' }
+            ];
+            extraMaterials = [
+              { id: 2, name: 'Припій ПОС-61 (дротяний)', price: 850, quantity: 0.250, unit: 'кг' },
+              { id: 3, name: 'Спирто-каніфольний флюс', price: 420, quantity: 0.080, unit: 'л' },
+              { id: 4, name: 'Ганчір\'я обтиральне', price: 45, quantity: 0.500, unit: 'кг' },
+              { id: 5, name: 'Наждачна шкурка дрібнозерниста', price: 85, quantity: 1, unit: 'пачка' }
+            ];
+            break;
+
+          case 'axle_box':
+            hazardVal = 0.08;
+            hazardReason = "Механічний цех (робота з ПС)";
+            labor = [
+              { step: 1, name: 'Демонтаж кришок та злив мастила', prof: 'Слюсар РС', rank: 3, time: t45, req: 'Злив повний', tools: 'Ключі, бак', safety: 'Спецвзуття' },
+              { step: 2, name: 'Повна випресовка підшипників', prof: 'Слюсар РС', rank: 3, time: t1h30, req: 'Без пошкоджень', tools: 'Гідропрес', safety: 'Огородження' },
+              { step: 3, name: 'Магнітна дефектоскопія роликів', prof: 'Дефектоскопіст', rank: 5, time: t1h, req: 'Відсутність тріщин', tools: 'Дефектоскоп', safety: 'Заземлення' },
+              { step: 4, name: 'Збирання та заправка мастилом ЖРО', prof: 'Слюсар РС', rank: 4, time: t1h15, req: 'Норма мастила', tools: 'Прес-маслянка', safety: 'Рукавиці' },
+              { step: 5, name: 'Обкатка вузла на стенді', prof: 'Слюсар-випр.', rank: 5, time: t45, req: 'Нагрів < 60°С', tools: 'Стенд обкатний', safety: 'Захисний екран' }
+            ];
+            extraMaterials = [
+              { id: 2, name: 'Мастило ЖРО', price: 245, quantity: 4.200, unit: 'кг' },
+              { id: 3, name: 'Керосин технічний (очисник)', price: 92, quantity: 2.500, unit: 'л' },
+              { id: 4, name: 'Ганчір\'я обтиральне', price: 45, quantity: 1.200, unit: 'кг' },
+              { id: 5, name: 'Емаль захисна чорна ПФ-115', price: 140, quantity: 0.700, unit: 'кг' }
+            ];
+            break;
+
+          case 'pneumatic':
+            hazardVal = 0.04;
+            hazardReason = "Автогальмове відд. (шум)";
+            labor = [
+              { step: 1, name: 'Розбирання та ультразвукова мийка', prof: 'Слюсар РС', rank: 3, time: t45, req: 'Чистота каналів', tools: 'УЗ-ванна', safety: 'ЗІЗ вух' },
+              { step: 2, name: 'Притирання золотника до дзеркала', prof: 'Слюсар РС', rank: 5, time: t1h45, req: 'Герметичність', tools: 'Плита, паста', safety: 'Ергономіка' },
+              { step: 3, name: 'Заміна гумових ущільнень', prof: 'Слюсар РС', rank: 3, time: t30, req: 'Без перекосів', tools: 'Пінцет', safety: 'Інструмент' },
+              { step: 4, name: 'Збирання та мащення ЖТ-79', prof: 'Слюсар РС', rank: 4, time: t1h, req: 'Легкість ходу', tools: 'Набір слюсаря', safety: 'Спецодяг' },
+              { step: 5, name: 'Випробування на стенді (діаграма)', prof: 'Слюсар-випр.', rank: 5, time: t1h, req: 'Час відпуску за ТУ', tools: 'Стенд гальмовий', safety: 'Тиск' }
+            ];
+            extraMaterials = [
+              { id: 2, name: 'Мастило залізничне ЖТ-79Л', price: 280, quantity: 0.150, unit: 'кг' },
+              { id: 3, name: 'Паста притиральна дрібна', price: 320, quantity: 0.020, unit: 'кг' },
+              { id: 4, name: 'Розчинник 646', price: 110, quantity: 0.250, unit: 'л' },
+              { id: 5, name: 'Комплект запасних пружин', price: 215, quantity: 1, unit: 'компл' }
+            ];
+            break;
+
+          case 'electrical_heavy':
+            hazardVal = 0.12;
+            hazardReason = "Електромашинний цех (пари лаку)";
+            labor = [
+              { step: 1, name: 'Розбирання та продування', prof: 'Слюсар-електрик', rank: 4, time: t1h30, req: 'Видалення пилу', tools: 'Компресор', safety: 'Респіратор' },
+              { step: 2, name: 'Просочування обмоток лаком', prof: 'Просочувальник', rank: 4, time: t1h, req: 'Глибина просочування', tools: 'Ванна', safety: 'Вентиляція' },
+              { step: 3, name: 'Сушіння в печі', prof: 'Просочувальник', rank: 3, time: 4.0, req: 'Температурний режим', tools: 'Піч', safety: 'Термозахист' },
+              { step: 4, name: 'Проточування колектора', prof: 'Токар', rank: 5, time: t1h45, req: 'Биття < 0.02 мм', tools: 'Верстат', safety: 'Окуляри' },
+              { step: 5, name: 'Випробування та обкатка', prof: 'Електромеханік', rank: 6, time: t1h, req: 'Комутація без іскріння', tools: 'Стенд', safety: 'Килимок' }
+            ];
+            extraMaterials = [
+              { id: 2, name: 'Лак електроізоляційний ФЛ-98', price: 450, quantity: 6.500, unit: 'кг' },
+              { id: 3, name: 'Стрічка скляна ізоляційна', price: 180, quantity: 12.000, unit: 'м' },
+              { id: 4, name: 'Розчинник для лаку', price: 95, quantity: 1.500, unit: 'л' },
+              { id: 5, name: 'Брусок для чищення колектора', price: 340, quantity: 0.5, unit: 'шт' }
+            ];
+            break;
+
+          default:
+            labor = [
+              { step: 1, name: 'Розбирання та дефектування', prof: 'Слюсар РС', rank: 3, time: t1h, req: 'Маркування', tools: 'Ключі', safety: 'Каска' },
+              { step: 2, name: 'Миття в лужному розчині', prof: 'Слюсар РС', rank: 3, time: t30, req: 'Знежирення', tools: 'Мийна маш.', safety: 'ЗІЗ рук' },
+              { step: 3, name: 'Механічна обробка поверхонь', prof: 'Токар', rank: 5, time: t1h45, req: 'Клас шорсткості', tools: 'Верстат', safety: 'Окуляри' },
+              { step: 4, name: 'Складання та мащення', prof: 'Слюсар РС', rank: 4, time: t1h15, req: 'Затягування ТУ', tools: 'Дин. ключ', safety: 'Справний інстр.' },
+              { step: 5, name: 'Фарбування та маркування', prof: 'Маляр', rank: 3, time: t20, req: 'Рівномірність', tools: 'Фарбопульт', safety: 'Респіратор' }
+            ];
+            extraMaterials = [
+              { id: 2, name: 'Мастило універсальне (Литол)', price: 120, quantity: 0.450, unit: 'кг' },
+              { id: 3, name: 'Розчинник 647', price: 95, quantity: 0.700, unit: 'л' },
+              { id: 4, name: 'Ганчір\'я обтиральне', price: 45, quantity: 1.000, unit: 'кг' },
+              { id: 5, name: 'Грунтовка антикорозійна ГФ-021', price: 115, quantity: 0.500, unit: 'кг' }
+            ];
+        }
+
+        const schedules = [
+          "Денна зміна (08:00 - 17:00). Доплат за час не передбачено.",
+          "Вечірня зміна (14:00 - 22:00). Усі відпрацьовані години після 18:00 вважаються вечірніми (20% доплати).",
+          "Нічна зміна (22:00 - 06:00). Усі відпрацьовані години вважаються нічними (40% доплати).",
+          "Змішаний графік: 2 год вечірнього часу (18:00-22:00) та 2 год нічного часу (після 22:00)."
+        ];
+
+        return {
+          id: index + 1,
+          name: part.name,
+          labor,
+          materials: [{ id: 1, name: part.mat, price: part.basePrice, quantity: part.matQty, unit: part.unit }, ...extraMaterials],
+          economic: {
+            hazardText: `+${hazardVal * 100}% (${hazardReason})`,
+            hazardVal,
+            premium: 15 + (index % 4) * 5,
+            seniority: [10, 15, 20, 25][index % 4],
+            schedule: schedules[index % 4]
+          }
+        };
+      });
+    };
+
+    const ALL_VARIANTS = generateVariants();
+
+    function App() {
+      const [activeTab, setActiveTab] = useState('reference');
+      const [selectedVariant, setSelectedVariant] = useState(1);
+      const [labor, setLabor] = useState([{ id: Date.now(), name: '', rate: 0, hours: 0, nightHours: 0, eveningHours: 0, hazardBonus: 0, masteryBonus: 0, seniorityBonus: 0, premiumBonus: 0 }]);
+      const [materials, setMaterials] = useState([{ id: Date.now(), name: '', price: 0, quantity: 0 }]);
+
+      const results = useMemo(() => {
+        let totalLaborCost = 0;
+        const laborDetails = labor.map(worker => {
+          const h = Number(worker.hours) || 0;
+          const rate = Number(worker.rate) || 0;
+          const zTar = rate * h;
+          const dNight = rate * (Number(worker.nightHours) || 0) * 0.4;
+          const dEvening = rate * (Number(worker.eveningHours) || 0) * 0.2;
+          const dHazard = zTar * (Number(worker.hazardBonus) || 0);
+          const dMastery = zTar * (Number(worker.masteryBonus) || 0);
+          const nVisl = zTar * (Number(worker.seniorityBonus) || 0);
+          const p = zTar * ((Number(worker.premiumBonus) || 0) / 100);
+          const zTotal = zTar + dNight + dEvening + dHazard + dMastery + nVisl + p;
+          totalLaborCost += zTotal;
+          return { ...worker, zTar, zTotal, dNight, dEvening, dHazard, dMastery, nVisl, p };
+        });
+        const totalMaterialsCost = materials.reduce((acc, m) => acc + ((Number(m.price) || 0) * (Number(m.quantity) || 0)), 0);
+        const vPr = totalLaborCost + totalMaterialsCost;
+        const vZag = vPr * 0.112;
+        const s = vPr + vZag;
+        const prib = s * 0.2;
+        return { laborDetails, totalLaborCost, totalMaterialsCost, vPr, vZag, s, prib, cOpt: s + prib };
+      }, [labor, materials]);
+
+      const updateLabor = (id, f, v) => setLabor(labor.map(l => l.id === id ? { ...l, [f]: f === 'name' ? v : Number(v) } : l));
+      const updateMaterial = (id, f, v) => setMaterials(materials.map(m => m.id === id ? { ...m, [f]: f === 'name' ? v : Number(v) } : m));
+
+      const ref = ALL_VARIANTS.find(v => v.id === selectedVariant);
+
+      return (
+        <div className="min-h-screen bg-gray-50 text-gray-800 font-sans pb-10">
+          <header className="bg-blue-800 text-white p-4 sm:p-6 shadow-md text-center">
+            <h1 className="text-xl sm:text-2xl font-bold">Калькуляція собівартості ремонту вузла</h1>
+            <p className="text-blue-200 text-xs sm:text-sm mt-1 uppercase tracking-widest">АТ "Укрзалізниця" — Практична робота №12</p>
+          </header>
+
+          <div className="max-w-7xl mx-auto px-2 sm:px-4 mt-4 sm:mt-6">
+            <div className="flex overflow-x-auto no-scrollbar border-b border-gray-300 whitespace-nowrap">
+              <button onClick={() => setActiveTab('reference')} className={`flex items-center px-4 sm:px-6 py-3 font-semibold transition-colors border-b-2 ${activeTab === 'reference' ? 'border-blue-600 text-blue-700 bg-blue-50/50' : 'border-transparent text-gray-500 hover:text-blue-600'}`}>
+                <IconFileText className="w-5 h-5 mr-2" /> 1. Довідник
+              </button>
+              <button onClick={() => setActiveTab('calculator')} className={`flex items-center px-4 sm:px-6 py-3 font-semibold transition-colors border-b-2 ${activeTab === 'calculator' ? 'border-blue-600 text-blue-700 bg-blue-50/50' : 'border-transparent text-gray-500 hover:text-blue-600'}`}>
+                <IconCalculator className="w-5 h-5 mr-2" /> 2. Калькулятор
+              </button>
+            </div>
+          </div>
+
+          <main className="max-w-7xl mx-auto p-2 sm:p-4 mt-4">
+            {activeTab === 'reference' ? (
+              <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200 space-y-6">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-4 gap-4">
+                  <h2 className="text-lg sm:text-xl font-bold text-blue-800">Вихідні дані</h2>
+                  <select value={selectedVariant} onChange={(e) => setSelectedVariant(Number(e.target.value))} className="border border-blue-200 rounded p-2 font-bold text-blue-800 outline-none w-full sm:w-72 shadow-sm bg-gray-50 focus:ring-2 focus:ring-blue-300 max-w-full">
+                    {ALL_VARIANTS.map(v => <option key={v.id} value={v.id}>Варіант №{v.id}: {v.name}</option>)}
+                  </select>
+                </div>
+
+                <div>
+                  <h3 className="text-sm sm:text-lg font-bold text-center mb-4 uppercase underline">Технологічна карта: {ref.name}</h3>
+                  <div className="overflow-x-auto border border-gray-400 rounded">
+                    <table className="w-full text-left text-xs border-collapse min-w-[700px]">
+                      <thead className="bg-gray-100 text-center">
+                        <tr className="divide-x divide-gray-400">
+                          <th className="p-2 border-b border-gray-400 font-bold">№ з/п</th>
+                          <th className="p-2 border-b border-gray-400 w-48 font-bold">Найменування операції</th>
+                          <th className="p-2 border-b border-gray-400 font-bold">Професія</th>
+                          <th className="p-2 border-b border-gray-400 font-bold">Розряд</th>
+                          <th className="p-2 border-b border-gray-400 font-bold">Норма часу</th>
+                          <th className="p-2 border-b border-gray-400 font-bold">Технічні вимоги</th>
+                          <th className="p-2 border-b border-gray-400 font-bold">Інструмент, обладнання</th>
+                          <th className="p-2 border-b border-gray-400 font-bold">Техніка безпеки</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-300 text-[11px]">
+                        {ref.labor.map((it, i) => (
+                          <tr key={i} className="hover:bg-gray-50 divide-x divide-gray-300">
+                            <td className="p-2 text-center">{it.step}</td>
+                            <td className="p-2 font-medium">{it.name}</td>
+                            <td className="p-2 text-blue-900 font-semibold">{it.prof}</td>
+                            <td className="p-2 text-center font-bold text-lg">{it.rank}</td>
+                            <td className="p-2 text-center font-bold text-orange-700 bg-orange-50/30">
+                              <div title={`Число для вводу в год: ${it.time.toFixed(3)}`}>{formatTime(it.time)}</div>
+                            </td>
+                            <td className="p-2 leading-relaxed">{it.req}</td>
+                            <td className="p-2 text-gray-600">{it.tools}</td>
+                            <td className="p-2 text-red-700">{it.safety}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="bg-gray-50 p-4 rounded-lg border shadow-inner overflow-x-auto">
+                    <h3 className="font-bold mb-3 border-b flex items-center text-gray-700"><IconPackage className="w-4 h-4 mr-2"/> Матеріальна відомість</h3>
+                    <table className="w-full text-xs bg-white border border-gray-200 min-w-[300px]">
+                      <thead className="bg-gray-100"><tr><th className="p-2 text-left">Найменування</th><th className="p-2 text-right">Ціна (од.)</th><th className="p-2 text-center">Кількість</th></tr></thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {ref.materials.map((m, i) => (
+                          <tr key={i}><td className="p-2 font-medium">{m.name}</td><td className="p-2 text-right font-mono">{m.price.toFixed(2)} ₴</td><td className="p-2 text-center font-bold text-blue-700">{formatQuantity(m.quantity, m.unit)}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 shadow-inner">
+                    <h3 className="font-bold text-blue-900 mb-3 border-b border-blue-200 pb-2 flex items-center"><IconInfo className="w-4 h-4 mr-2"/> Економічне завдання (Наказ)</h3>
+                    <div className="space-y-4 text-xs sm:text-sm text-blue-900">
+                      <div className="flex flex-col sm:flex-row justify-between sm:items-center border-b border-blue-100 pb-2 gap-1"><span className="text-gray-600">Умови праці:</span><strong className="text-left sm:text-right">{ref.economic.hazardText}</strong></div>
+                      <div className="flex flex-col sm:flex-row justify-between sm:items-center border-b border-blue-100 pb-2 gap-1"><span className="text-gray-600">Режим роботи:</span><strong className="text-left sm:text-right text-orange-700 underline">{ref.economic.schedule}</strong></div>
+                      <div className="flex justify-between items-center border-b border-blue-100 pb-2"><span className="text-gray-600">Премія:</span><strong className="text-green-700 bg-white px-3 py-1 rounded shadow-sm">{ref.economic.premium}%</strong></div>
+                      <div className="flex justify-between items-center"><span className="text-gray-600">Вислуга років:</span><strong className="bg-white px-3 py-1 rounded shadow-sm">{ref.economic.seniority}%</strong></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center pt-4 border-t">
+                  <div className="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-lg mb-6 text-xs sm:text-sm max-w-2xl text-center shadow-sm">
+                    <IconInfo className="inline w-5 h-5 mr-1 sm:mr-3 text-amber-600 align-middle"/> <strong>УВАГА:</strong> Перенесіть усі дані у звіт, потім переходьте до розрахунків у вкладці «Калькулятор».
+                  </div>
+                  <button onClick={() => setActiveTab('calculator')} className="bg-blue-600 text-white font-bold py-3 px-6 sm:px-12 rounded-xl shadow-xl hover:bg-blue-700 hover:scale-105 transition-all flex items-center w-full sm:w-auto justify-center text-sm sm:text-base">
+                    До робочого калькулятора <IconCalculator className="w-5 h-5 ml-3"/>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 space-y-6">
+                  <div className="bg-white border-l-4 border-blue-500 p-4 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center rounded-r-xl gap-4">
+                    <div className="text-[10px] sm:text-[11px] text-gray-500 w-full sm:w-auto overflow-x-auto">
+                      <div className="font-bold text-gray-700 uppercase mb-2 tracking-wider whitespace-nowrap">Тарифи АТ "УЗ" (3-й рівень):</div>
+                      <div className="flex gap-2 sm:gap-4 font-mono text-sm whitespace-nowrap pb-1">
+                        <span className="bg-gray-50 px-2 py-1 rounded border">3р: 32.10</span>
+                        <span className="bg-gray-50 px-2 py-1 rounded border">4р: 36.54</span>
+                        <span className="bg-gray-50 px-2 py-1 rounded border">5р: 41.70</span>
+                        <span className="bg-gray-50 px-2 py-1 rounded border">6р: 47.55</span>
+                      </div>
+                    </div>
+                    <button onClick={() => setLabor([...labor, { id: Date.now(), name: '', rate: 0, hours: 0, nightHours: 0, eveningHours: 0, hazardBonus: 0, masteryBonus: 0, seniorityBonus: 0, premiumBonus: 0 }])} className="bg-blue-600 text-white px-4 sm:px-5 py-2.5 rounded-lg flex items-center justify-center hover:bg-blue-700 shadow-md transition-all font-semibold w-full sm:w-auto text-sm"><IconPlus className="w-5 h-5 mr-2"/> Додати операцію</button>
+                  </div>
+
+                  <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
+                    <table className="w-full text-left text-sm border-collapse min-w-[700px]">
+                      <thead className="bg-gray-50 border-b">
+                        <tr>
+                          <th className="p-2 sm:p-3 font-bold text-gray-600">Найменування робіт</th>
+                          <th className="p-2 sm:p-3 font-bold text-gray-600 w-20 sm:w-24">
+                             <span className="cursor-help border-b border-dashed border-gray-300" title="Годинна тарифна ставка працівника згідно з розрядом.">Ставка</span>
+                          </th>
+                          <th className="p-2 sm:p-3 font-bold text-gray-600 w-28 sm:w-36">
+                             <span className="cursor-help border-b border-dashed border-gray-300" title="Загальний час. Ніч/Вечір: години з доплатами 40% та 20%.">Час (год)</span>
+                          </th>
+                          <th className="p-2 sm:p-3 font-bold text-gray-600 w-52 sm:w-60">
+                             <span className="cursor-help border-b border-dashed border-gray-300" title="Відсоткові надбавки за умови, майстерність, стаж та премію.">Надбавки (%)</span>
+                          </th>
+                          <th className="p-2 sm:p-3 font-bold text-gray-600 w-24 sm:w-32">Разом (₴)</th>
+                          <th className="p-2 sm:p-3 w-10 sm:w-12"></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {labor.map((l) => {
+                          const c = results.laborDetails.find(w => w.id === l.id);
+                          return (
+                            <React.Fragment key={l.id}>
+                              <tr className="align-top border-b hover:bg-gray-50/50 transition-colors">
+                                <td className="p-2 sm:p-3"><textarea value={l.name} onChange={(e) => updateLabor(l.id, 'name', e.target.value)} className="w-full border border-gray-200 rounded-lg p-2 h-16 sm:h-20 text-xs outline-none focus:ring-2 focus:ring-blue-400 min-w-[150px]" placeholder="Операція..." /></td>
+                                <td className="p-2 sm:p-3"><input type="number" value={l.rate || ''} onChange={(e) => updateLabor(l.id, 'rate', e.target.value)} className="w-full border border-gray-200 rounded-lg p-2 font-mono text-center min-w-[60px] px-1" /></td>
+                                <td className="p-2 sm:p-3 space-y-1 sm:space-y-2">
+                                  <div className="flex items-center justify-between text-[10px] bg-gray-50 p-1 rounded" title="Загальний нормативний час виконання операції."><span>Всього:</span><input type="number" step="0.001" value={l.hours || ''} onChange={(e) => updateLabor(l.id, 'hours', e.target.value)} className="w-12 sm:w-14 ml-1 border rounded p-1 font-bold text-right px-1" /></div>
+                                  <div className="flex items-center justify-between text-[10px] text-blue-600 bg-blue-50 p-1 rounded" title="Час роботи з 22:00 до 06:00 (+40%)."><span>Ніч:</span><input type="number" step="0.001" value={l.nightHours || ''} onChange={(e) => updateLabor(l.id, 'nightHours', e.target.value)} className="w-12 sm:w-14 ml-1 border rounded p-1 text-right px-1" /></div>
+                                  <div className="flex items-center justify-between text-[10px] text-orange-600 bg-orange-50 p-1 rounded" title="Час роботи з 18:00 до 22:00 (+20%)."><span>Вечір:</span><input type="number" step="0.001" value={l.eveningHours || ''} onChange={(e) => updateLabor(l.id, 'eveningHours', e.target.value)} className="w-12 sm:w-14 ml-1 border rounded p-1 text-right px-1" /></div>
+                                </td>
+                                <td className="p-2 sm:p-3">
+                                  <div className="grid grid-cols-2 gap-1 sm:gap-2 text-[10px]">
+                                    <div className="space-y-1"><label className="text-gray-400 block px-1 cursor-help" title="Доплата за шкідливі умови праці (4-16% від тарифу).">Умови:</label><select value={l.hazardBonus || 0} onChange={(e) => updateLabor(l.id, 'hazardBonus', e.target.value)} className="w-full border rounded p-1 bg-white outline-none focus:border-blue-400"><option value="0">0%</option><option value="0.04">Шк.+4%</option><option value="0.08">Шк.+8%</option><option value="0.12">Шк.+12%</option><option value="0.16">Ос.+16%</option></select></div>
+                                    <div className="space-y-1"><label className="text-gray-400 block px-1 cursor-help" title="Надбавка за професійну майстерність.">Майст.:</label><select value={l.masteryBonus || 0} onChange={(e) => updateLabor(l.id, 'masteryBonus', e.target.value)} className="w-full border rounded p-1 bg-white outline-none focus:border-blue-400"><option value="0">0%</option><option value="0.12">3р(12%)</option><option value="0.16">4р(16%)</option><option value="0.2">5р(20%)</option><option value="0.24">6р(24%)</option></select></div>
+                                    <div className="space-y-1"><label className="text-gray-400 block px-1 cursor-help" title="Надбавка за стаж роботи на залізниці.">Стаж:</label><select value={l.seniorityBonus || 0} onChange={(e) => updateLabor(l.id, 'seniorityBonus', e.target.value)} className="w-full border rounded p-1 bg-white outline-none focus:border-blue-400"><option value="0">0%</option><option value="0.1">1-3р</option><option value="0.15">3-5р</option><option value="0.2">5-10р</option><option value="0.25">10+р</option></select></div>
+                                    <div className="space-y-1"><label className="text-gray-400 block px-1 cursor-help" title="Премія за результатами роботи.">Премія:</label><input type="number" value={l.premiumBonus || ''} onChange={(e) => updateLabor(l.id, 'premiumBonus', e.target.value)} className="w-full border rounded p-1 text-right px-1" placeholder="%" /></div>
+                                  </div>
+                                </td>
+                                <td className="p-2 sm:p-3 align-middle text-right"><span className="font-bold text-blue-800 text-base sm:text-lg tabular-nums">{c?.zTotal.toFixed(2)}</span></td>
+                                <td className="p-1 sm:p-3 align-middle text-center"><button onClick={() => setLabor(labor.filter(x => x.id !== l.id))} className="text-red-300 hover:text-red-600 transition-colors p-1 sm:p-2 hover:bg-red-50 rounded-full"><IconTrash2 className="w-4 h-4 sm:w-5 sm:h-5" /></button></td>
+                              </tr>
+                              {l.rate > 0 && (
+                                <tr className="border-b border-gray-100 bg-blue-50/10 text-[9px] sm:text-[10px] text-gray-500 font-mono italic">
+                                  <td colSpan="6" className="px-3 sm:px-5 py-1 sm:py-1.5">
+                                    <div className="flex flex-wrap gap-x-2 sm:gap-x-4">
+                                       <span title="Базова оплата: Ставка * Загальні години.">База: {(l.rate * l.hours).toFixed(2)}</span>
+                                       {c.dNight > 0 && <span className="text-blue-700" title="Доплата за нічні (40% ставки).">Ніч: {c.dNight.toFixed(2)}</span>}
+                                       {c.dEvening > 0 && <span className="text-orange-700" title="Доплата за вечірні (20% ставки).">Вечір: {c.dEvening.toFixed(2)}</span>}
+                                       {c.dHazard > 0 && <span title="Доплата за шкідливість.">Умови: {c.dHazard.toFixed(2)}</span>}
+                                       {c.dMastery > 0 && <span title="Надбавка за майстерність.">Майст.: {c.dMastery.toFixed(2)}</span>}
+                                       {c.nVisl > 0 && <span title="Надбавка за вислугу років.">Стаж: {c.nVisl.toFixed(2)}</span>}
+                                       {c.p > 0 && <span className="text-green-700" title="Нарахована премія.">Премія: {c.p.toFixed(2)}</span>}
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
+                    <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-4 sm:mb-6 gap-3">
+                      <h3 className="font-bold flex items-center text-gray-700 text-base sm:text-lg whitespace-nowrap">
+                        <IconPackage className="w-5 h-5 sm:w-6 sm:h-6 mr-2 sm:mr-3 text-blue-500"/> 
+                        <span className="cursor-help border-b border-dashed border-gray-300" title="Перенесіть сюди дані про матеріали та запчастини з таблиці «Довідник» для вашого варіанту.">Матеріальна відомість</span>
+                      </h3>
+                      <button onClick={() => setMaterials([...materials, { id: Date.now(), name: '', price: 0, quantity: 0 }])} className="text-xs sm:text-sm bg-blue-50 text-blue-600 px-3 sm:px-5 py-2 rounded-lg border border-blue-100 hover:bg-blue-100 transition-all font-semibold flex items-center justify-center shadow-sm w-full sm:w-auto"><IconPlus className="w-4 h-4 mr-1"/> Додати позицію</button>
+                    </div>
+                    <table className="w-full text-xs sm:text-sm border-collapse min-w-[500px]">
+                      <thead className="bg-gray-50 border-b border-gray-200 text-gray-600"><tr><th className="p-2 sm:p-3 text-left font-bold">Найменування матеріалу</th><th className="p-2 sm:p-3 text-right font-bold w-24 sm:w-32">Ціна (₴)</th><th className="p-2 sm:p-3 text-center font-bold w-20 sm:w-32">Кількість</th><th className="p-2 sm:p-3 text-right font-bold w-28 sm:w-40">Сума (₴)</th><th className="p-2 sm:p-3 w-10 sm:w-12"></th></tr></thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {materials.map((m) => (
+                          <tr key={m.id} className="hover:bg-gray-50/50 transition-colors">
+                            <td className="p-2 sm:p-3"><input value={m.name} onChange={(e) => updateMaterial(m.id, 'name', e.target.value)} className="w-full border border-gray-200 rounded-lg p-1.5 sm:p-2 text-xs outline-none focus:ring-2 focus:ring-blue-400 shadow-sm min-w-[120px]" placeholder="Найменування..." /></td>
+                            <td className="p-2 sm:p-3"><input type="number" value={m.price || ''} onChange={(e) => updateMaterial(m.id, 'price', e.target.value)} className="w-full border border-gray-200 rounded-lg p-1.5 sm:p-2 text-right font-mono px-1" /></td>
+                            <td className="p-2 sm:p-3"><input type="number" step="0.001" value={m.quantity || ''} onChange={(e) => updateMaterial(m.id, 'quantity', e.target.value)} className="w-full border border-gray-200 rounded-lg p-1.5 sm:p-2 text-center font-mono px-1" /></td>
+                            <td className="p-2 sm:p-3 text-right font-bold text-gray-900 tabular-nums">{(m.price * m.quantity).toFixed(2)}</td>
+                            <td className="p-1 sm:p-3 text-center"><button onClick={() => setMaterials(materials.filter(x => x.id !== m.id))} className="text-red-200 hover:text-red-500 p-1 sm:p-2 rounded-full transition-all"><IconTrash2 className="w-4 h-4 sm:w-5 sm:h-5 mx-auto"/></button></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 sm:p-8 rounded-2xl shadow-xl border-t-8 border-blue-600 self-start lg:sticky top-6 space-y-4 sm:space-y-5 animate-in zoom-in duration-500">
+                  <h2 className="text-xl sm:text-2xl font-black border-b pb-3 sm:pb-4 text-gray-800 tracking-tight">Зведена калькуляція</h2>
+                  
+                  <div className="flex justify-between items-center text-xs sm:text-sm">
+                    <span className="cursor-help border-b border-dashed border-gray-300" title="Загальна сума нарахованої заробітної плати всіх виконавців робіт.">Фонд оплати праці:</span>
+                    <span className="font-mono">{results.totalLaborCost.toFixed(2)} ₴</span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs sm:text-sm">
+                    <span className="cursor-help border-b border-dashed border-gray-300" title="Сумарна вартість усіх використаних запасних частин та мастил.">Матеріальні витрати:</span>
+                    <span className="font-mono">{results.totalMaterialsCost.toFixed(2)} ₴</span>
+                  </div>
+                  <div className="h-px bg-gray-100 my-1 sm:my-2"></div>
+                  
+                  <div className="flex justify-between items-center text-blue-900 font-bold bg-blue-50 p-2 rounded text-xs sm:text-sm group">
+                    <span className="cursor-help border-b border-dashed border-blue-300" title="Прямі витрати (Vпр) = Заробітна плата + Матеріали.">Прямі витрати (Vпр):</span>
+                    <span className="font-mono text-base sm:text-lg">{results.vPr.toFixed(2)} ₴</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center text-gray-400 italic text-[10px] sm:text-xs">
+                    <span className="cursor-help border-b border-dashed border-gray-200" title="Витрати на управління депо, утримання цехів, освітлення, опалення та амортизацію. Складають 11.2% від прямих витрат.">Загальновиробничі (11.2%):</span>
+                    <span className="font-mono">{results.vZag.toFixed(2)} ₴</span>
+                  </div>
+                  
+                  <div className="h-px bg-gray-100 my-1 sm:my-2"></div>
+                  
+                  <div className="flex justify-between items-center font-extrabold text-gray-900 text-base sm:text-lg">
+                    <span className="cursor-help border-b border-dashed border-gray-400" title="Повна собівартість ремонту (S) = Прямі + Загальновиробничі витрати.">Собівартість (S):</span>
+                    <span className="underline decoration-4 decoration-blue-200 underline-offset-4">{results.s.toFixed(2)} ₴</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center text-green-700 font-semibold text-xs sm:text-sm">
+                    <span className="cursor-help border-b border-dashed border-green-200" title="Плановий прибуток депо (20% від повної собівартості).">Прибуток (20%):</span>
+                    <span>{results.prib.toFixed(2)} ₴</span>
+                  </div>
+                  
+                  <div className="mt-6 sm:mt-8 pt-6 sm:pt-8 border-t-4 border-double border-gray-200 text-center relative overflow-hidden group">
+                    <span className="text-[10px] sm:text-[11px] text-gray-400 uppercase tracking-[0.2em] font-black block mb-2 sm:mb-3 cursor-help" title="Кінцева ціна ремонту для замовника (Оптова ціна = Собівартість + Прибуток).">ВІДПУСКНА ОПТОВА ЦІНА</span>
+                    <div className="text-4xl sm:text-5xl font-black text-blue-700 mt-1 sm:mt-2 tabular-nums">{results.cOpt.toFixed(2)} <span className="text-lg sm:text-xl">₴</span></div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
